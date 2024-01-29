@@ -1,0 +1,79 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: atomic-desktop-image
+base-image: ghcr.io/blue-build/base-images/fedora-base
+image-version: 44
+
+modules:
+  - type: dnf
+    install:
+      packages:
+        - greetd
+        - tuigreet
+
+        - niri
+        - polkit-gnome
+        - xdg-desktop-portal
+        - xdg-desktop-portal-gtk
+        - xdg-desktop-portal-wlr
+
+        - nix
+        - nix-daemon
+    remove:
+      packages:
+        - firefox
+        - firefox-langpacks
+
+  - type: script
+    snippets:
+      - |
+        mkdir -p /etc/greetd
+
+        cat >/etc/greetd/config.toml <<'EOF'
+        [terminal]
+        vt = 1
+
+        [default_session]
+        command = "tuigreet --time --cmd niri-session"
+        user = "greeter"
+        EOF
+
+  - type: script
+    snippets:
+      - |
+        mkdir -p /nix /var/nix
+
+        cat >/usr/lib/systemd/system/nix.mount <<'EOF'
+        [Unit]
+        Description=Bind mount /var/nix to /nix
+        Before=nix-daemon.service
+
+        [Mount]
+        What=/var/nix
+        Where=/nix
+        Type=none
+        Options=bind
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF
+
+  - type: systemd
+    system:
+      enabled:
+        - greetd.service
+        - nix-daemon.service
+        - nix.mount
+
+  - type: default-flatpaks
+    configurations:
+      - notify: true
+        scope: system
+        install:
+          - org.mozilla.firefox
+          - org.gnome.Loupe
+      # add Flathub user repo, but no user packages
+      - scope: user
+
+  # this sets up the proper policy & signing files for signed images to work fully
+  - type: signing
